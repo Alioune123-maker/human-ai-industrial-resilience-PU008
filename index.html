@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulateur PU008 – Résilience industrielle et collaboration humain–IA</title>
+<meta name="description" content="Simulateur à événements discrets d'une pompe industrielle et de sa pièce de rechange : maintenance classique, prédictive et prédictive explicative (SHAP). Scénario déterministe, Monte-Carlo, sensibilité.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Mise en page : panneau de paramètres à gauche (collant), résultats à droite en trois onglets.
+   Couleurs des stratégies = celles du sujet (S1 rouge, S2 bleu, S3 vert). */
+:root{
+  --bg:#f4f6f9; --surface:#ffffff; --fg:#131821; --muted:#586272; --line:#dde2ea; --soft:#eef1f6;
+  --s1:#d92d20; --s2:#2563eb; --s3:#15803d;
+  --diag:#d97706; --appro:#2563eb; --marge:#86efac; --rep:#15803d; --bad:#b42318;
+  --heat0:#f3f8ee; --heat1:#1f7a45;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-head:'Space Grotesk','Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1217; --surface:#161c24; --fg:#e8ecf2; --muted:#9aa4b4; --line:#27303b; --soft:#1d242e;
+  --s1:#f87171; --s2:#60a5fa; --s3:#4ade80; --diag:#fbbf24; --appro:#60a5fa; --marge:#2f7d4f; --rep:#4ade80; --bad:#f87171;
+  --heat0:#18241d; --heat1:#3fbf6f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1217; --surface:#161c24; --fg:#e8ecf2; --muted:#9aa4b4; --line:#27303b; --soft:#1d242e;
+  --s1:#f87171; --s2:#60a5fa; --s3:#4ade80; --diag:#fbbf24; --appro:#60a5fa; --marge:#2f7d4f; --rep:#4ade80; --bad:#f87171;
+  --heat0:#18241d; --heat1:#3fbf6f; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.5;
+  padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--font-head);margin:0;text-wrap:balance}
+h1{font-size:26px;letter-spacing:-.01em}
+h2{font-size:17px;margin-bottom:10px}
+h3{font-size:14px;margin-bottom:6px}
+.wrap{max-width:1240px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+header p{margin:4px 0 0;color:var(--muted);max-width:68ch}
+.tag{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--surface)}
+.layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.params{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+@media (max-width:900px){.params{position:static;max-height:none}}
+.grp{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.grp:first-of-type{border-top:0;margin-top:0;padding-top:0}
+.grp>h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-family:var(--font-body);font-weight:600}
+.row{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin:5px 0}
+.row label{font-weight:500}
+.row output{font-variant-numeric:tabular-nums;font-weight:600}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--fg)}
+.row small{grid-column:1/-1;color:var(--muted);font-variant-numeric:tabular-nums}
+select,input[type=number]{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
+button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:6px 12px}
+button:hover{background:var(--soft)}
+button.primary{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+:focus-visible{outline:2px solid var(--s2);outline-offset:2px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 14px;color:var(--muted);font-weight:500}
+.tabs button[aria-selected=true]{color:var(--fg);border-bottom-color:var(--fg)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--surface);min-width:0}
+.card .nm{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.card .big{font-family:var(--font-head);font-size:28px;font-weight:700;margin:2px 0;font-variant-numeric:tabular-nums}
+.card .sub{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.sec{margin-top:22px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}
+td.n,th.n{text-align:right}
+.muted{color:var(--muted)}
+.note{color:var(--muted);font-size:12.5px;max-width:80ch}
+svg{display:block;width:100%;height:auto;max-width:100%}
+svg text{fill:var(--fg);font-family:var(--font-body)}
+svg .mut{fill:var(--muted)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:14px}
+.ctl label{display:flex;gap:6px;align-items:center;color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:var(--surface);color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+.calc{font-variant-numeric:tabular-nums;background:var(--soft);border-radius:8px;padding:10px 12px;display:grid;gap:4px;font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0 0;color:var(--muted);font-size:12.5px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:12px;height:12px;border-radius:2px;display:inline-block}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px}
+.warn{color:var(--bad);font-weight:600}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:var(--soft)}
+.runbar{position:sticky;top:-16px;margin:-16px -16px 12px;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--line);z-index:2;display:flex;flex-direction:column;gap:6px;border-radius:10px 10px 0 0}
+@media (max-width:900px){.runbar{top:0}}
+.runbar button{width:100%;padding:9px 12px;font-weight:600}
+.etat{font-size:12.5px;color:var(--muted)}
+.etat.dirty{color:var(--bad);font-weight:600}
+.val{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.val input{width:68px;text-align:right;padding:3px 6px;font-weight:600}
+.val i{font-style:normal;color:var(--muted);min-width:14px}
+.chat{display:flex;flex-direction:column;gap:10px;min-height:260px;max-height:540px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--soft)}
+.msg{max-width:88%;padding:8px 12px;border-radius:10px;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;background:var(--fg);color:var(--bg)}
+.msg.bot{align-self:flex-start;background:var(--surface);border:1px solid var(--line)}
+.msg.bot p{margin:0 0 6px}.msg.bot p:last-child{margin:0}
+.msg.bot ul{margin:4px 0 6px;padding-left:18px}
+.msg.sys{align-self:center;color:var(--muted);font-size:12.5px;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chips button{font-size:12.5px;padding:4px 10px;border-radius:999px}
+.composer{display:flex;gap:8px;align-items:flex-end}
+.composer textarea{flex:1;min-width:0;font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical;min-height:44px;max-height:160px}
+.bstat{display:inline-flex;align-items:center;gap:6px}
+@media (prefers-reduced-motion:no-preference){button{transition:background .12s}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<header>
+  <div>
+    <h1>Simulateur PU008</h1>
+    <p>Pompe PU008 et pièce de rechange (PR) : comparaison de la maintenance classique (S1), prédictive (S2) et prédictive explicative avec SHAP (S3). Réglez les paramètres à gauche, puis cliquez sur « Lancer la simulation ».</p>
+  </div>
+  <span class="tag">Valeurs hypothétiques du sujet, aucune donnée réelle</span>
+</header>
+
+<div class="layout">
+  <aside class="panel params" aria-label="Paramètres">
+    <div class="runbar">
+      <button id="run" class="primary">Lancer la simulation</button>
+      <span id="etat" class="etat" role="status"></span>
+    </div>
+    <div class="grp">
+      <h3>Calendrier et stock</h3>
+      <div id="p-cal"></div>
+    </div>
+    <div class="grp">
+      <h3>Durées (valeur la plus probable)</h3>
+      <div id="p-dur"></div>
+    </div>
+    <div class="grp">
+      <h3>Probabilité de diagnostic correct</h3>
+      <div id="p-pd"></div>
+    </div>
+    <div class="grp">
+      <button id="reset">Revenir aux valeurs du sujet</button>
+    </div>
+  </aside>
+
+  <main class="panel" aria-live="polite">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-det" aria-selected="true" data-tab="deterministe">Scénario déterministe</button>
+      <button role="tab" id="t-mc" aria-selected="false" data-tab="monte-carlo">Monte-Carlo</button>
+      <button role="tab" id="t-sens" aria-selected="false" data-tab="sensibilite">Sensibilité</button>
+      <button role="tab" id="t-bot" aria-selected="false" data-tab="assistant">Assistant</button>
+    </div>
+
+    <!-- ====== Déterministe ====== -->
+    <section id="v-deterministe" role="tabpanel" aria-labelledby="t-det">
+      <div class="ctl">
+        <span class="muted">Diagnostic :</span>
+        <div class="seg" role="group" aria-label="Diagnostic">
+          <button id="dx-ok" aria-pressed="true">Correct</button>
+          <button id="dx-ko" aria-pressed="false">Erroné (mauvaise PR commandée)</button>
+        </div>
+        <span class="note">Toutes les durées valent leur valeur la plus probable.</span>
+      </div>
+      <div class="cards" id="det-cards"></div>
+      <div class="sec"><h2>Chronologie</h2><div id="det-timeline"></div>
+        <div class="legend" id="det-legend"></div></div>
+      <div class="sec"><h2>Courbes de résilience</h2><div id="det-curve"></div></div>
+      <div class="sec"><h2>Indicateurs</h2><div class="tw" id="det-table"></div></div>
+      <div class="sec"><h2>Calcul à la main</h2><div class="calc" id="det-calc"></div></div>
+      <div class="sec"><h2>Journal des événements</h2>
+        <div class="ctl"><div class="seg" role="group" aria-label="Stratégie du journal" id="log-seg"></div></div>
+        <div class="tw" id="det-log"></div></div>
+    </section>
+
+    <!-- ====== Monte-Carlo ====== -->
+    <section id="v-monte-carlo" role="tabpanel" aria-labelledby="t-mc" hidden>
+      <div class="ctl">
+        <label>Répétitions N
+          <select id="mc-n"><option>30</option><option>100</option><option selected>1000</option><option>5000</option></select></label>
+        <label>Graine <input type="number" id="mc-seed" value="2026" style="width:90px"></label>
+        <button id="mc-new">Nouveau tirage</button>
+        <span class="note">Mêmes tirages pour S1, S2 et S3 à chaque répétition : même panne, même délai fournisseur, même réparation.</span>
+      </div>
+      <div class="cards" id="mc-cards"></div>
+      <div class="sec"><h2>Résumé sur <span id="mc-nn"></span> répétitions</h2><div class="tw" id="mc-table"></div></div>
+      <div class="sec"><h2>Gains appariés</h2><div class="tw" id="mc-gain"></div>
+        <p class="note" id="mc-precision"></p></div>
+      <div class="sec"><h2>Distribution de la résilience R</h2><div id="mc-hist"></div>
+        <div class="legend" id="mc-leg"></div></div>
+    </section>
+
+    <!-- ====== Sensibilité ====== -->
+    <section id="v-sensibilite" role="tabpanel" aria-labelledby="t-sens" hidden>
+      <div class="sec" style="margin-top:0">
+        <h2>Quelle amélioration du diagnostic faut-il ?</h2>
+        <p class="note">Gain de résilience ΔR = R(S3) − R(S2), en points, selon la probabilité de diagnostic correct et la durée du diagnostic avec SHAP. Les cases en gras dépassent le seuil avec un intervalle de confiance à 95 % strictement positif. 500 répétitions par case.</p>
+        <div class="ctl"><label>Seuil « significatif » (points) <input type="number" id="seuil" value="5" min="0" max="50" step="1" style="width:70px"></label></div>
+        <div id="heat"></div>
+      </div>
+      <div class="sec">
+        <h2>Balayage d'un paramètre</h2>
+        <div class="ctl">
+          <label>Paramètre <select id="sw-var"></select></label>
+          <span class="note" id="sw-note"></span>
+        </div>
+        <div id="sweep"></div>
+        <div class="legend" id="sw-leg"></div>
+      </div>
+    </section>
+    <!-- ====== Assistant ====== -->
+    <section id="v-assistant" role="tabpanel" aria-labelledby="t-bot" hidden>
+      <div class="ctl"><span class="bstat" id="bot-statut"></span>
+        <span class="note">Il connaît vos paramètres et vos derniers résultats.</span></div>
+      <div class="chat" id="chat" role="log" aria-live="polite"></div>
+      <div class="chips" id="chips"></div>
+      <form class="composer" id="bot-form">
+        <textarea id="bot-q" rows="2" placeholder="Posez une question sur les résultats, ou demandez un test (« et si le stock vaut 1 ? »)"></textarea>
+        <button class="primary" id="bot-send" type="submit">Envoyer</button>
+        <button id="bot-stop" type="button" hidden>Arrêter</button>
+      </form>
+    </section>
+  </main>
+</div>
+</div>
+
+<script>
+const PU = (function () {
+  'use strict';
+
+  // ---------- paramètres par défaut (valeurs hypothétiques du sujet) ----------
+  const DEFAUT = {
+    tAlerte: 1, tPanne: 15, H: 30, qNom: 100, hJour: 24, S0: 0,
+    disp: 1,                                   // dispersion globale des durées (0 = déterministe)
+    mode: { diagC: 2, diagS2: 6, diagS3: 1, liv: 10, rep: 1 },
+    ratio: { diagC: [0.5, 2], diagS2: [0.5, 10 / 6], diagS3: [0.5, 2], liv: [0.5, 2], rep: [0.5, 2] },
+    pd: { S1: 0.8, S2: 0.6, S3: 0.9 }
+  };
+
+  function copie(o) { return JSON.parse(JSON.stringify(o)); }
+
+  // construit les lois triangulaires [min, mode, max] à partir des modes et de la dispersion
+  function lois(base) {
+    const out = {};
+    for (const k in base.mode) {
+      const m = base.mode[k], r = base.ratio[k], d = base.disp;
+      out[k] = [Math.max(0.05, m - (m - m * r[0]) * d), m, m + (m * r[1] - m) * d];
+    }
+    return Object.assign({}, base, { L: out });
+  }
+  function loiDiag(p, s) { return s === 'S1' ? p.L.diagC : (s === 'S2' ? p.L.diagS2 : p.L.diagS3); }
+
+  function ppf(t, u) {
+    if (u == null || t[2] === t[0]) return t[1];
+    const a = t[0], c = t[1], b = t[2], fc = (c - a) / (b - a);
+    return u < fc ? a + Math.sqrt(u * (b - a) * (c - a)) : b - Math.sqrt((1 - u) * (b - a) * (b - c));
+  }
+  const moyTri = t => (t[0] + t[1] + t[2]) / 3;
+
+  // ---------- machines à états ----------
+  const ETATS_POMPE = { NORMALE: 'Normale', DEGRADEE: 'Dégradée', EN_PANNE: 'En panne', ATTENTE_PR: 'Attente PR', REPARATION: 'Réparation' };
+  const Q_ETAT = { 'Normale': 1, 'Dégradée': 1, 'En panne': 0, 'Attente PR': 0, 'Réparation': 0 };
+  const T_POMPE = {
+    'Normale|degradation': 'Dégradée', 'Dégradée|panne': 'En panne',
+    'En panne|bonne_pr_disponible': 'Réparation', 'En panne|pr_absente': 'Attente PR',
+    'Attente PR|reception_pr': 'Réparation', 'Réparation|remise_en_service': 'Normale'
+  };
+  const T_PR = { 'Indisponible|commande': 'En commande', 'En commande|reception': 'Disponible', 'Disponible|consommation': 'Indisponible' };
+
+  function machine(etat, table, nom) {
+    return {
+      etat, declencher(evt) {
+        const k = this.etat + '|' + evt;
+        if (!(k in table)) throw new Error(nom + ' : transition interdite ' + k);
+        this.etat = table[k];
+      }
+    };
+  }
+
+  // ---------- moteur à événements discrets ----------
+  // Tirage : {uD,uA,uL1,uL2,uT,uD2}, null = valeur déterministe (mode) ; uA = null -> diagnostic correct
+  const P_DEGRAD = 0, P_RECEP = 1, P_DIAG = 2, P_PANNE = 3, P_REPAR = 4;
+
+  function simuler(p, s, tir, log) {
+    const pred = s !== 'S1';
+    const D = ppf(loiDiag(p, s), tir.uD), L1 = ppf(p.L.liv, tir.uL1), L2 = ppf(p.L.liv, tir.uL2);
+    const Tr = ppf(p.L.rep, tir.uT), D2 = ppf(p.L.diagC, tir.uD2);
+    const correct = tir.uA == null ? true : tir.uA < p.pd[s];
+    const res = { s, tPanne: p.tPanne, correct, D, L1, L2, Tr, D2, tCmd: null, tRec: null, tFinDiag: NaN, tDebutRep: NaN, tFinRep: NaN,
+      prDispo: false, journal: [], hist: [], segs: [] };
+    const pompe = machine('Normale', T_POMPE, 'Pompe');
+    const pr = machine(p.S0 >= 1 ? 'Disponible' : 'Indisponible', T_PR, 'PR');
+    const file = []; let seq = 0;
+    const prog = (t, prio, typ) => { file.push({ t, prio, seq: ++seq, typ }); file.sort((a, b) => a.t - b.t || a.prio - b.prio || a.seq - b.seq); };
+    const note = (t, typ, txt) => {
+      if (!res.hist.length || res.hist[res.hist.length - 1][1] !== pompe.etat) res.hist.push([t, pompe.etat]);
+      if (log) res.journal.push({ t, evt: typ, pompe: pompe.etat, pr: pr.etat, txt });
+    };
+    let dxOk = null, fauxRecu = false, erreurConnue = false, tDiagDebut = NaN, tCmdBonne = NaN, tCmdFausse = NaN, tDetect = NaN;
+    const f2 = x => (Math.round(x * 100) / 100).toLocaleString('fr-FR');
+
+    function evaluer(t) {
+      if ((pompe.etat === 'En panne' || pompe.etat === 'Attente PR') && dxOk === true && pr.etat === 'Disponible') {
+        pompe.declencher(pompe.etat === 'En panne' ? 'bonne_pr_disponible' : 'reception_pr');
+        pr.declencher('consommation');
+        res.tDebutRep = t;
+        note(t, 'Début de réparation', 'La bonne PR est disponible : elle est consommée, la réparation commence.');
+        prog(t + Tr, P_REPAR, 'fin_reparation');
+      } else if (pompe.etat === 'En panne' && dxOk !== null) {
+        pompe.declencher('pr_absente');
+        note(t, 'Attente PR', "Le composant est identifié (ou cru l'être) mais la bonne PR n'est pas là : la pompe attend.");
+      }
+    }
+    function detecter(t) {
+      erreurConnue = true; tDetect = t;
+      note(t, 'Erreur de diagnostic découverte', 'La PR reçue ne convient pas (pompe en panne) : re-diagnostic classique lancé.');
+      prog(t + D2, P_DIAG, 'fin_rediag');
+    }
+
+    prog(0, P_DEGRAD, 'degradation');
+    prog(p.tPanne, P_PANNE, 'panne');
+    if (pred) prog(p.tAlerte, P_DIAG, 'alerte');
+
+    while (file.length) {
+      const e = file.shift(), t = e.t;
+      switch (e.typ) {
+        case 'degradation':
+          pompe.declencher('degradation');
+          note(t, 'Apparition de la dégradation', "La pompe entre dans l'état Dégradée (Q reste à 100 %).");
+          break;
+        case 'alerte':
+          tDiagDebut = t;
+          note(t, "Déclenchement de l'alerte", 'Le modèle prédictif alerte ; le diagnostic commence (durée ' + f2(D) + ' j).');
+          prog(t + D, P_DIAG, 'fin_diag');
+          break;
+        case 'panne':
+          pompe.declencher('panne');
+          note(t, 'Panne de la pompe', 'La production est interrompue (Q = 0 %).');
+          if (!pred) {
+            tDiagDebut = t;
+            note(t, 'Début du diagnostic', 'Maintenance classique : le diagnostic commence après la panne (durée ' + f2(D) + ' j).');
+            prog(t + D, P_DIAG, 'fin_diag');
+          }
+          res.prDispo = (dxOk === true && pr.etat === 'Disponible');
+          if (fauxRecu && !erreurConnue) detecter(t);
+          evaluer(t);
+          break;
+        case 'fin_diag':
+          res.tFinDiag = t; res.segs.push({ k: 'diag', t0: tDiagDebut, t1: t });
+          if (correct) {
+            dxOk = true;
+            if (pr.etat === 'Disponible') {
+              note(t, 'Fin du diagnostic', 'Composant correctement identifié ; la bonne PR est en stock : elle est réservée.');
+            } else {
+              pr.declencher('commande'); res.tCmd = t; tCmdBonne = t;
+              note(t, 'Fin du diagnostic + commande de la PR', "Composant correctement identifié ; la PR n'est pas en stock : commande (livraison " + f2(L1) + ' j).');
+              prog(t + L1, P_RECEP, 'reception_pr');
+            }
+          } else {
+            dxOk = false; tCmdFausse = t;
+            note(t, 'Fin du diagnostic (erroné) + commande', "Mauvais composant identifié : une PR erronée est commandée (livraison " + f2(L1) + " j) ; l'erreur n'est pas encore connue.");
+            prog(t + L1, P_RECEP, 'reception_fausse');
+          }
+          evaluer(t);
+          break;
+        case 'reception_pr':
+          pr.declencher('reception'); res.tRec = t; res.segs.push({ k: 'appro', t0: tCmdBonne, t1: t });
+          note(t, 'Réception de la PR', 'La bonne PR arrive : stock = 1.');
+          evaluer(t);
+          break;
+        case 'reception_fausse':
+          fauxRecu = true; res.segs.push({ k: 'appro', t0: tCmdFausse, t1: t, fausse: true });
+          note(t, "Réception d'une PR erronée", "La PR livrée n'est pas la bonne référence (inutilisable).");
+          if ((pompe.etat === 'En panne' || pompe.etat === 'Attente PR') && !erreurConnue) detecter(t);
+          break;
+        case 'fin_rediag':
+          dxOk = true; res.segs.push({ k: 'rediag', t0: tDetect, t1: t });
+          if (pr.etat === 'Disponible') {
+            note(t, 'Fin du re-diagnostic', 'Bon composant identifié ; la bonne PR est en stock.');
+          } else {
+            pr.declencher('commande'); res.tCmd = t; tCmdBonne = t;
+            note(t, 'Fin du re-diagnostic + commande de la bonne PR', 'Bon composant identifié ; commande de la bonne PR (livraison ' + f2(L2) + ' j).');
+            prog(t + L2, P_RECEP, 'reception_pr');
+          }
+          evaluer(t);
+          break;
+        case 'fin_reparation':
+          pompe.declencher('remise_en_service'); res.tFinRep = t; res.segs.push({ k: 'rep', t0: res.tDebutRep, t1: t });
+          note(t, 'Fin de réparation', 'La production reprend (Q = 100 %).');
+          break;
+      }
+    }
+    res.T = res.tFinRep - p.tPanne;
+    res.attente = res.tDebutRep - p.tPanne;
+    res.Q = p.qNom * p.hJour * Math.min(res.T, p.H);
+    res.R = 1 - Math.min(res.T, p.H) / p.H;
+    const A = pred ? p.tPanne - p.tAlerte : 0;
+    res.A = A;
+    res.M = correct ? A - D - (p.S0 >= 1 ? 0 : L1) : null;
+    return res;
+  }
+
+  // formule fermée de T_récup (contrôle)
+  function tFormule(p, s, tir) {
+    const pred = s !== 'S1';
+    const D = ppf(loiDiag(p, s), tir.uD), L1 = ppf(p.L.liv, tir.uL1), L2 = ppf(p.L.liv, tir.uL2);
+    const Tr = ppf(p.L.rep, tir.uT), D2 = ppf(p.L.diagC, tir.uD2);
+    const correct = tir.uA == null ? true : tir.uA < p.pd[s];
+    const A = pred ? p.tPanne - p.tAlerte : 0, stock = p.S0 >= 1;
+    if (correct) return Math.max(0, D + (stock ? 0 : L1) - A) + Tr;
+    return Math.max(0, D + L1 - A) + D2 + (stock ? 0 : L2) + Tr;
+  }
+
+  function qAt(res, p, tRel) {
+    const t = p.tPanne + tRel; let q = 1;
+    for (const [ti, et] of res.hist) if (ti <= t + 1e-12) q = Q_ETAT[et];
+    return q;
+  }
+
+  // ---------- Monte-Carlo ----------
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function tirages(n, graine) {
+    const r = mulberry32(graine >>> 0), U = [];
+    for (let i = 0; i < n; i++) U.push({ uD: r(), uA: r(), uL1: r(), uL2: r(), uT: r(), uD2: r() });
+    return U;
+  }
+  const SS = ['S1', 'S2', 'S3'];
+  function stat(x) {
+    const n = x.length; let m = 0; for (const v of x) m += v; m /= n;
+    let v2 = 0; for (const v of x) v2 += (v - m) * (v - m);
+    const sd = n > 1 ? Math.sqrt(v2 / (n - 1)) : 0;
+    return { n, m, sd, h: 1.96 * sd / Math.sqrt(n) };
+  }
+  function monteCarlo(p, U, strategies) {
+    const st = strategies || SS, out = {};
+    for (const s of st) out[s] = { R: [], T: [], Q: [], ok: [], dispo: [] };
+    for (const tir of U) for (const s of st) {
+      const r = simuler(p, s, tir, false), o = out[s];
+      o.R.push(r.R); o.T.push(r.T); o.Q.push(r.Q); o.ok.push(r.correct ? 1 : 0); o.dispo.push(r.prDispo ? 1 : 0);
+    }
+    return out;
+  }
+  function gain(a, b) {
+    const d = a.map((x, i) => x - b[i]), s = stat(d);
+    let pos = 0, neg = 0; for (const v of d) { if (v > 1e-12) pos++; else if (v < -1e-12) neg++; }
+    return Object.assign(s, { pos: pos / d.length, neg: neg / d.length });
+  }
+  const nRequis = (sd, h) => Math.ceil(Math.pow(1.96 * sd / h, 2));
+
+  // ---------- sensibilité ----------
+  function dRgrille(p, U, pdVals, dModes) {
+    const R2 = monteCarlo(p, U, ['S2']).S2.R, cells = [];
+    for (const D of dModes) for (const pv of pdVals) {
+      const q = copie(p); q.pd.S3 = pv;
+      q.mode.diagS3 = D; q.ratio.diagS3 = p.ratio.diagS3; const qq = lois(q);
+      const R3 = monteCarlo(qq, U, ['S3']).S3.R, g = gain(R3, R2);
+      cells.push({ D, pd: pv, m: g.m, h: g.h });
+    }
+    return cells;
+  }
+  function balayage(p, U, cle, valeurs) {
+    return valeurs.map(v => {
+      const q = copie(p);
+      if (cle === 'A') q.tAlerte = q.tPanne - v;
+      else if (cle === 'L') q.mode.liv = v;
+      else if (cle === 'pdS3') q.pd.S3 = v;
+      else if (cle === 'pdS2') q.pd.S2 = v;
+      else if (cle === 'DS3') q.mode.diagS3 = v;
+      else if (cle === 'DS2') q.mode.diagS2 = v;
+      else if (cle === 'S0') q.S0 = v;
+      const r = monteCarlo(lois(q), U);
+      return { v, S1: stat(r.S1.R).m, S2: stat(r.S2.R).m, S3: stat(r.S3.R).m };
+    });
+  }
+
+  return { DEFAUT, copie, lois, ppf, moyTri, simuler, tFormule, qAt, tirages, monteCarlo, stat, gain, nRequis, dRgrille, balayage, SS, mulberry32, loiDiag };
+})();
+if (typeof module !== 'undefined') module.exports = PU;
+
+</script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const NOM = { S1: 'S1 · Classique', S2: 'S2 · Prédictive', S3: 'S3 · Prédictive explicative' };
+  const COUL = { S1: 'var(--s1)', S2: 'var(--s2)', S3: 'var(--s3)' };
+  const NS = 'http://www.w3.org/2000/svg';
+  const fr = (x, d) => (x == null || !isFinite(x)) ? '—' : x.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const pct = (x, d = 1) => fr(100 * x, d) + ' %';
+
+  let base = PU.copie(PU.DEFAUT);
+  let dxErrone = false, logS = 'S1', onglet = 'deterministe';
+
+  /* ---------------- panneau de paramètres ---------------- */
+  const CTRL = [
+    { g: 'p-cal', id: 'tAlerte', lab: 'Alerte prédictive (jour)', min: 0, max: 14, step: 0.5, get: () => base.tAlerte, set: v => base.tAlerte = v, u: ' j' },
+    { g: 'p-cal', id: 'tPanne', lab: 'Panne simulée (jour)', min: 5, max: 30, step: 1, get: () => base.tPanne, set: v => base.tPanne = v, u: ' j',
+      sub: () => 'Anticipation A = ' + fr(base.tPanne - base.tAlerte, 1) + ' j' },
+    { g: 'p-cal', id: 'H', lab: 'Horizon H après l\'arrêt', min: 10, max: 60, step: 1, get: () => base.H, set: v => base.H = v, u: ' j' },
+    { g: 'p-cal', id: 'S0', lab: 'Stock initial de la bonne PR', min: 0, max: 1, step: 1, get: () => base.S0, set: v => base.S0 = v, u: ' pièce' },
+    { g: 'p-dur', id: 'diagC', lab: 'Diagnostic classique (après panne)', min: 0.5, max: 8, step: 0.5, get: () => base.mode.diagC, set: v => base.mode.diagC = v, u: ' j', tri: 'diagC' },
+    { g: 'p-dur', id: 'diagS2', lab: 'Diagnostic prédictif sans SHAP', min: 0.5, max: 14, step: 0.5, get: () => base.mode.diagS2, set: v => base.mode.diagS2 = v, u: ' j', tri: 'diagS2' },
+    { g: 'p-dur', id: 'diagS3', lab: 'Diagnostic prédictif avec SHAP', min: 0.25, max: 8, step: 0.25, get: () => base.mode.diagS3, set: v => base.mode.diagS3 = v, u: ' j', tri: 'diagS3' },
+    { g: 'p-dur', id: 'liv', lab: 'Délai de livraison du roulement', min: 2, max: 30, step: 1, get: () => base.mode.liv, set: v => base.mode.liv = v, u: ' j', tri: 'liv' },
+    { g: 'p-dur', id: 'rep', lab: 'Durée de réparation', min: 0.25, max: 5, step: 0.25, get: () => base.mode.rep, set: v => base.mode.rep = v, u: ' j', tri: 'rep' },
+    { g: 'p-dur', id: 'disp', lab: 'Dispersion des durées', min: 0, max: 2, step: 0.1, get: () => base.disp, set: v => base.disp = v, u: '×',
+      sub: () => base.disp === 0 ? 'Durées fixes (aucun aléa sur les durées)' : '1× = bornes du sujet, 0 = aucune variation' },
+    { g: 'p-pd', id: 'pdS1', lab: 'S1 · Classique', min: 0, max: 100, step: 1, get: () => 100 * base.pd.S1, set: v => base.pd.S1 = v / 100, u: ' %' },
+    { g: 'p-pd', id: 'pdS2', lab: 'S2 · Prédictive (sans SHAP)', min: 0, max: 100, step: 1, get: () => 100 * base.pd.S2, set: v => base.pd.S2 = v / 100, u: ' %' },
+    { g: 'p-pd', id: 'pdS3', lab: 'S3 · Avec SHAP', min: 0, max: 100, step: 1, get: () => 100 * base.pd.S3, set: v => base.pd.S3 = v / 100, u: ' %' }
+  ];
+  function triTxt(k) {
+    const t = PU.lois(base).L[k];
+    return 'min ' + fr(t[0], 2) + ' · mode ' + fr(t[1], 2) + ' · max ' + fr(t[2], 2) + ' j';
+  }
+  function clampC(c, v) { return Math.min(c.max, Math.max(c.min, v)); }
+  function buildControls() {
+    for (const c of CTRL) {
+      const d = document.createElement('div'); d.className = 'row';
+      d.innerHTML = '<label for="n-' + c.id + '">' + c.lab + '</label>' +
+        '<span class="val"><input type="number" id="n-' + c.id + '" min="' + c.min + '" max="' + c.max + '" step="' + c.step + '" inputmode="decimal"><i>' + c.u.trim() + '</i></span>' +
+        '<input type="range" id="c-' + c.id + '" min="' + c.min + '" max="' + c.max + '" step="' + c.step + '" aria-label="' + c.lab + '">' +
+        ((c.tri || c.sub) ? '<small id="s-' + c.id + '"></small>' : '');
+      $(c.g).appendChild(d);
+      $('c-' + c.id).addEventListener('input', e => { c.set(parseFloat(e.target.value)); syncControls(); majEtat(); });
+      $('n-' + c.id).addEventListener('input', e => { const v = parseFloat(e.target.value); if (isFinite(v)) { c.set(clampC(c, v)); syncControls(c.id); majEtat(); } });
+      $('n-' + c.id).addEventListener('change', () => { syncControls(); majEtat(); });
+    }
+    syncControls();
+  }
+  function syncControls(saufId) {
+    // la panne doit rester après l'alerte
+    if (base.tAlerte >= base.tPanne) base.tAlerte = Math.max(0, base.tPanne - 1);
+    for (const c of CTRL) {
+      const v = c.get(); $('c-' + c.id).value = v;
+      if (c.id !== saufId) $('n-' + c.id).value = Math.round(v * 100) / 100;
+      const s = $('s-' + c.id); if (s) s.textContent = c.tri ? triTxt(c.tri) : c.sub();
+    }
+  }
+  /* paramètres en cours d'édition (base) et paramètres appliqués au dernier lancement (appli) */
+  let appli = PU.copie(base);
+  const modifie = () => JSON.stringify(base) !== JSON.stringify(appli);
+  function majEtat() {
+    const m = modifie(), e = $('etat');
+    e.textContent = m ? 'Paramètres modifiés : cliquez sur « Lancer la simulation » pour voir les nouveaux résultats.' : 'Résultats à jour avec les paramètres affichés.';
+    e.className = 'etat' + (m ? ' dirty' : '');
+  }
+  function lancer() { appli = PU.copie(base); majEtat(); rendre(); }
+  $('run').addEventListener('click', lancer);
+  $('reset').addEventListener('click', () => { base = PU.copie(PU.DEFAUT); appli = PU.copie(base); syncControls(); majEtat(); rendre(); });
+
+  /* ---------------- aides SVG ---------------- */
+  function svg(w, h, inner) { return '<svg viewBox="0 0 ' + w + ' ' + h + '" role="img" xmlns="' + NS + '">' + inner + '</svg>'; }
+  function axeX(x0, x1, y, dom, ticks, fmt) {
+    const sx = v => x0 + (v - dom[0]) / (dom[1] - dom[0]) * (x1 - x0); let o = '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + y + '" y2="' + y + '" stroke="var(--line)"/>';
+    for (const t of ticks) o += '<line x1="' + sx(t) + '" x2="' + sx(t) + '" y1="' + y + '" y2="' + (y + 4) + '" stroke="var(--muted)"/><text class="mut" x="' + sx(t) + '" y="' + (y + 17) + '" font-size="11" text-anchor="middle">' + (fmt ? fmt(t) : t) + '</text>';
+    return o;
+  }
+  const lg = items => items.map(i => '<span><i class="sw" style="background:' + i[1] + '"></i>' + i[0] + '</span>').join('');
+
+  /* ---------------- onglet déterministe ---------------- */
+  function renderDet() {
+    const p = PU.lois(appli), tir = dxErrone ? { uA: 2 } : {};
+    const R = {}; for (const s of PU.SS) R[s] = PU.simuler(p, s, tir, true);
+    $('det-cards').innerHTML = PU.SS.map(s => {
+      const r = R[s];
+      return '<div class="card"><div class="nm"><i class="dot" style="background:' + COUL[s] + '"></i>' + NOM[s] + '</div>' +
+        '<div class="big">' + pct(r.R) + '</div><div class="sub">Résilience R · récupération ' + fr(r.T, 2) + ' j</div>' +
+        '<div class="sub">Production perdue ' + fr(r.Q, 0) + ' t</div></div>';
+    }).join('');
+
+    // chronologie
+    const fin = Math.max(30, p.tPanne + p.H * 0.0, ...PU.SS.map(s => R[s].tFinRep + 2)), W = 780, x0 = 8, x1 = W - 12, rowH = 58, H = 3 * rowH + 34;
+    const sx = v => x0 + v / fin * (x1 - x0); let o = '';
+    PU.SS.forEach((s, i) => {
+      const r = R[s], y = 20 + i * rowH;
+      o += '<text x="' + x0 + '" y="' + (y - 6) + '" font-size="12.5" font-weight="600" style="fill:' + COUL[s] + '">' + NOM[s] + '</text>' +
+        '<text class="mut" x="' + x1 + '" y="' + (y - 6) + '" font-size="12" text-anchor="end">récupération ' + fr(r.T, 2) + ' j · R = ' + pct(r.R) + '</text>' +
+        '<rect x="' + x0 + '" y="' + y + '" width="' + (x1 - x0) + '" height="26" rx="3" fill="var(--soft)"/>';
+      if (r.tRec != null && r.tRec < p.tPanne) o += '<rect x="' + sx(r.tRec) + '" y="' + y + '" width="' + (sx(p.tPanne) - sx(r.tRec)) + '" height="26" fill="var(--marge)"/>';
+      for (const g of r.segs) {
+        const col = g.k === 'diag' || g.k === 'rediag' ? 'var(--diag)' : g.k === 'appro' ? 'var(--appro)' : 'var(--rep)';
+        o += '<rect x="' + sx(g.t0) + '" y="' + y + '" width="' + Math.max(1, sx(g.t1) - sx(g.t0)) + '" height="26" fill="' + col + '"' + (g.fausse ? ' fill-opacity=".35" stroke="' + col + '" stroke-dasharray="4 3"' : '') + '/>';
+      }
+      o += '<line x1="' + sx(p.tPanne) + '" x2="' + sx(p.tPanne) + '" y1="' + (y - 2) + '" y2="' + (y + 30) + '" stroke="var(--s1)" stroke-width="2" stroke-dasharray="4 3"/>';
+    });
+    const ay = 20 + 3 * rowH - 18;
+    const tk = []; for (let t = 0; t <= fin; t += 5) tk.push(t);
+    o += axeX(x0, x1, ay + 10, [0, fin], tk, t => 'J' + t);
+    $('det-timeline').innerHTML = svg(W, ay + 34, o);
+    $('det-legend').innerHTML = lg([['Diagnostic', 'var(--diag)'], ['Approvisionnement', 'var(--appro)'], ['Marge disponible (PR reçue avant la panne)', 'var(--marge)'], ['Réparation', 'var(--rep)'], ['Pointillé rouge : panne', 'var(--s1)']]) +
+      (dxErrone ? '<span>Hachuré : PR erronée commandée puis reçue</span>' : '');
+
+    // courbes de résilience
+    const W2 = 780, H2 = 280, ml = 44, mr = 14, mt = 12, mb = 36, hh = p.H;
+    const cx = v => ml + v / hh * (W2 - ml - mr), cy = q => mt + (1 - q) * (H2 - mt - mb);
+    let c = '';
+    for (const q of [0, .25, .5, .75, 1]) c += '<line x1="' + ml + '" x2="' + (W2 - mr) + '" y1="' + cy(q) + '" y2="' + cy(q) + '" stroke="var(--line)"/><text class="mut" x="' + (ml - 6) + '" y="' + (cy(q) + 4) + '" font-size="11" text-anchor="end">' + (100 * q) + ' %</text>';
+    const dash = { S1: '', S2: '8 5', S3: '2 5' };
+    for (const s of PU.SS) {
+      const r = R[s], pts = [[0, PU.qAt(r, p, 0)]]; let last = pts[0][1];
+      for (const [t, et] of r.hist) { const tr = t - p.tPanne; if (tr <= 0 || tr > hh) continue; const q = { 'Normale': 1, 'Dégradée': 1 }[et] != null ? 1 : 0; if (q !== last) { pts.push([tr, last]); pts.push([tr, q]); last = q; } }
+      pts.push([hh, last]);
+      c += '<polyline fill="none" stroke="' + COUL[s] + '" stroke-width="2.6" stroke-linejoin="round" stroke-dasharray="' + dash[s] + '" points="' + pts.map(a => cx(a[0]) + ',' + cy(a[1])).join(' ') + '"/>';
+    }
+    const tk2 = []; for (let t = 0; t <= hh; t += (hh > 40 ? 10 : 5)) tk2.push(t);
+    c += axeX(ml, W2 - mr, H2 - mb, [0, hh], tk2) + '<text class="mut" x="' + ((ml + W2 - mr) / 2) + '" y="' + (H2 - 4) + '" font-size="12" text-anchor="middle">Jours après la panne</text>';
+    $('det-curve').innerHTML = svg(W2, H2, c) + '<div class="legend">' + PU.SS.map(s => '<span><i class="sw" style="background:' + COUL[s] + '"></i>' + NOM[s] + '</span>').join('') + '</div>';
+
+    // tableau
+    const J = v => v == null ? '—' : 'J' + fr(v, 2).replace(/,00$/, '');
+    const rows = [
+      ['Commande de la bonne PR', s => J(R[s].tCmd)], ['Réception de la bonne PR', s => J(R[s].tRec)],
+      ['Bonne PR disponible à la panne', s => R[s].prDispo ? 'Oui' : 'Non'],
+      ['Marge logistique M = A − D − L', s => R[s].M == null ? '—' : fr(R[s].M, 2) + ' j'],
+      ["Durée d'arrêt avant réparation", s => fr(R[s].attente, 2) + ' j'], ['Temps de récupération', s => fr(R[s].T, 2) + ' j'],
+      ['Production perdue', s => fr(R[s].Q, 0) + ' t'], ['Résilience R', s => pct(R[s].R)]];
+    $('det-table').innerHTML = '<table><thead><tr><th>Indicateur</th>' + PU.SS.map(s => '<th class="n" style="color:' + COUL[s] + '">' + s + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map(r => '<tr><td>' + r[0] + '</td>' + PU.SS.map(s => '<td class="n">' + r[1](s) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+
+    // calcul à la main
+    const stock = p.S0 >= 1, f = x => fr(x, 2).replace(/,00$/, '');
+    $('det-calc').innerHTML = '<div class="muted">T_récup = max(0, D + L − A) + T_r, R = 1 − min(T_récup, H) / H, Q perdue = q_nom × 24 × min(T_récup, H)</div>' +
+      PU.SS.map(s => {
+        const r = R[s], A = r.A, L = stock ? 0 : r.L1;
+        const t1 = dxErrone ? 'détection max(0, ' + f(r.D) + ' + ' + f(r.L1) + ' − ' + f(A) + ') + D2 ' + f(r.D2) + ' + ' + (stock ? '0' : 'L2 ' + f(r.L2)) + ' + T_r ' + f(r.Tr)
+          : 'max(0, ' + f(r.D) + ' + ' + f(L) + ' − ' + f(A) + ') + ' + f(r.Tr);
+        return '<div><b style="color:' + COUL[s] + '">' + s + '</b> · A = ' + f(A) + ' · ' + t1 + ' = <b>' + f(r.T) + ' j</b> → R = 1 − ' + f(Math.min(r.T, p.H)) + '/' + f(p.H) + ' = <b>' + pct(r.R) + '</b> · ' + fr(r.Q, 0) + ' t perdues</div>';
+      }).join('');
+
+    // journal
+    $('log-seg').innerHTML = PU.SS.map(s => '<button data-ls="' + s + '" aria-pressed="' + (s === logS) + '">' + NOM[s] + '</button>').join('');
+    $('det-log').innerHTML = '<table><thead><tr><th>Jour</th><th>Événement</th><th>Pompe</th><th>PR</th><th>Explication</th></tr></thead><tbody>' +
+      R[logS].journal.map(e => '<tr><td class="n">J' + fr(e.t, 2).replace(/,00$/, '') + '</td><td>' + e.evt + '</td><td>' + e.pompe + '</td><td>' + e.pr + '</td><td class="muted">' + e.txt + '</td></tr>').join('') + '</tbody></table>';
+    document.querySelectorAll('[data-ls]').forEach(b => b.addEventListener('click', () => { logS = b.dataset.ls; renderDet(); }));
+  }
+  $('dx-ok').addEventListener('click', () => { dxErrone = false; $('dx-ok').setAttribute('aria-pressed', 'true'); $('dx-ko').setAttribute('aria-pressed', 'false'); renderDet(); });
+  $('dx-ko').addEventListener('click', () => { dxErrone = true; $('dx-ko').setAttribute('aria-pressed', 'true'); $('dx-ok').setAttribute('aria-pressed', 'false'); renderDet(); });
+
+  /* ---------------- onglet Monte-Carlo ---------------- */
+  function renderMC() {
+    const p = PU.lois(appli), N = parseInt($('mc-n').value, 10), seed = parseInt($('mc-seed').value, 10) || 1;
+    const U = PU.tirages(N, seed), r = PU.monteCarlo(p, U), S = {};
+    for (const s of PU.SS) S[s] = { R: PU.stat(r[s].R), T: PU.stat(r[s].T), Q: PU.stat(r[s].Q), ok: PU.stat(r[s].ok).m, dispo: PU.stat(r[s].dispo).m };
+    $('mc-nn').textContent = N.toLocaleString('fr-FR');
+    $('mc-cards').innerHTML = PU.SS.map(s => '<div class="card"><div class="nm"><i class="dot" style="background:' + COUL[s] + '"></i>' + NOM[s] + '</div>' +
+      '<div class="big">' + pct(S[s].R.m) + '</div><div class="sub">± ' + fr(100 * S[s].R.h, 2) + ' pts (IC 95 %)</div><div class="sub">écart-type ' + fr(100 * S[s].R.sd, 1) + ' pts</div></div>').join('');
+    const rows = [
+      ['Résilience R moyenne', s => pct(S[s].R.m)], ['Intervalle de confiance 95 %', s => pct(S[s].R.m - S[s].R.h) + ' à ' + pct(S[s].R.m + S[s].R.h)],
+      ['Temps de récupération moyen', s => fr(S[s].T.m, 1) + ' j'], ['Production perdue moyenne', s => fr(S[s].Q.m, 0) + ' t'],
+      ['Diagnostics corrects', s => pct(S[s].ok)], ['Bonne PR disponible à la panne', s => pct(S[s].dispo)]];
+    $('mc-table').innerHTML = '<table><thead><tr><th>Indicateur</th>' + PU.SS.map(s => '<th class="n" style="color:' + COUL[s] + '">' + s + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map(x => '<tr><td>' + x[0] + '</td>' + PU.SS.map(s => '<td class="n">' + x[1](s) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+    const gs = [['R(S3) − R(S2)', 'S3', 'S2'], ['R(S2) − R(S1)', 'S2', 'S1'], ['R(S3) − R(S1)', 'S3', 'S1']].map(a => [a[0], PU.gain(r[a[1]].R, r[a[2]].R)]);
+    $('mc-gain').innerHTML = '<table><thead><tr><th>Gain</th><th class="n">Moyen</th><th class="n">IC 95 %</th><th class="n">Meilleur dans</th><th class="n">Pire dans</th></tr></thead><tbody>' +
+      gs.map(([n, g]) => '<tr><td>' + n + '</td><td class="n">' + (g.m >= 0 ? '+' : '') + fr(100 * g.m, 1) + ' pts</td><td class="n">' + fr(100 * (g.m - g.h), 1) + ' à ' + fr(100 * (g.m + g.h), 1) + '</td><td class="n">' + pct(g.pos, 0) + '</td><td class="n' + (g.neg > 0.02 ? ' warn' : '') + '">' + pct(g.neg, 0) + '</td></tr>').join('') + '</tbody></table>';
+    const sdMax = Math.max(...PU.SS.map(s => S[s].R.sd));
+    $('mc-precision').textContent = 'Précision : IC95 = moyenne ± 1,96 · s / √N. Avec un écart-type maximal de ' + fr(100 * sdMax, 1) + ' pts, il faut environ ' + PU.nRequis(sdMax, 0.01).toLocaleString('fr-FR') + ' répétitions pour une précision de ± 1 pt.';
+    // histogramme
+    const W = 780, H = 280, ml = 44, mr = 14, mt = 12, mb = 36, nb = 20, bins = {};
+    let mx = 0; for (const s of PU.SS) { const b = new Array(nb).fill(0); for (const v of r[s].R) b[Math.min(nb - 1, Math.floor(v * nb))]++; bins[s] = b; mx = Math.max(mx, ...b); }
+    const cx = v => ml + v * (W - ml - mr), cy = v => mt + (1 - v / mx) * (H - mt - mb); let o = '';
+    for (let i = 0; i <= 4; i++) { const v = mx * i / 4; o += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + cy(v) + '" y2="' + cy(v) + '" stroke="var(--line)"/><text class="mut" x="' + (ml - 6) + '" y="' + (cy(v) + 4) + '" font-size="11" text-anchor="end">' + Math.round(v) + '</text>'; }
+    const dash = { S1: '', S2: '8 5', S3: '2 5' };
+    for (const s of PU.SS) {
+      let pts = ''; bins[s].forEach((c, i) => { pts += cx(i / nb) + ',' + cy(c) + ' ' + cx((i + 1) / nb) + ',' + cy(c) + ' '; });
+      o += '<polyline fill="none" stroke="' + COUL[s] + '" stroke-width="2.4" stroke-dasharray="' + dash[s] + '" points="' + pts + '"/>';
+    }
+    o += axeX(ml, W - mr, H - mb, [0, 1], [0, .2, .4, .6, .8, 1], t => (100 * t) + ' %') + '<text class="mut" x="' + ((ml + W - mr) / 2) + '" y="' + (H - 4) + '" font-size="12" text-anchor="middle">Résilience R</text>' +
+      '<text class="mut" x="12" y="' + (H / 2) + '" font-size="12" text-anchor="middle" transform="rotate(-90 12 ' + (H / 2) + ')">Répétitions</text>';
+    $('mc-hist').innerHTML = svg(W, H, o);
+    $('mc-leg').innerHTML = PU.SS.map(s => '<span><i class="sw" style="background:' + COUL[s] + '"></i>' + NOM[s] + ' (moy. ' + pct(S[s].R.m) + ')</span>').join('');
+  }
+  $('mc-n').addEventListener('change', renderMC); $('mc-seed').addEventListener('input', renderMC);
+  $('mc-new').addEventListener('click', () => { $('mc-seed').value = Math.floor(Math.random() * 1e6); renderMC(); });
+
+  /* ---------------- onglet Sensibilité ---------------- */
+  const SW = {
+    A: { lab: 'Anticipation A (jours)', vals: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20], note: "Délai entre l'alerte et la panne (la panne reste fixe, l'alerte bouge)." },
+    L: { lab: 'Délai de livraison modal L (jours)', vals: [3, 5, 7, 10, 12, 15, 20, 25], note: 'Mode de la loi de livraison, bornes proportionnelles.' },
+    pdS3: { lab: 'Diagnostic correct avec SHAP (p_d S3)', vals: [0.5, 0.6, 0.7, 0.8, 0.9, 1], note: 'Seule S3 change.' },
+    pdS2: { lab: 'Diagnostic correct sans SHAP (p_d S2)', vals: [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], note: 'Seule S2 change.' },
+    DS3: { lab: 'Durée du diagnostic avec SHAP (jours)', vals: [0.5, 1, 2, 3, 4, 6, 8], note: 'Mode de la loi de S3.' },
+    DS2: { lab: 'Durée du diagnostic sans SHAP (jours)', vals: [1, 2, 3, 4, 6, 8, 10, 12], note: 'Mode de la loi de S2.' },
+    S0: { lab: 'Stock initial de la bonne PR', vals: [0, 1], note: '0 ou 1 pièce.' }
+  };
+  Object.keys(SW).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = SW[k].lab; $('sw-var').appendChild(o); });
+  $('sw-var').addEventListener('change', renderSens); $('seuil').addEventListener('input', renderSens);
+
+  function renderSens() {
+    const p0 = appli, p = PU.lois(appli), U = PU.tirages(500, 2026);
+    // carte de chaleur
+    const pdV = [0.6, 0.7, 0.8, 0.9, 1], dV = [0.5, 1, 2, 3, 4, 6], seuil = parseFloat($('seuil').value) || 0;
+    const cells = PU.dRgrille(p, U, pdV, dV);
+    const W = 780, ml = 70, mt = 14, cw = (W - ml - 14) / pdV.length, ch = 40, H = mt + ch * dV.length + 46;
+    const mx = Math.max(25, ...cells.map(c => 100 * c.m)); let o = '';
+    for (const c of cells) {
+      const i = pdV.indexOf(c.pd), j = dV.indexOf(c.D), v = 100 * c.m, t = Math.max(0, Math.min(1, v / mx)), sig = v >= seuil && v - 100 * c.h > 0;
+      const x = ml + i * cw, y = mt + (dV.length - 1 - j) * ch;
+      o += '<rect x="' + (x + 1) + '" y="' + (y + 1) + '" width="' + (cw - 2) + '" height="' + (ch - 2) + '" rx="3" style="fill:color-mix(in srgb,var(--heat1) ' + Math.round(t * 100) + '%,var(--heat0))"/>' +
+        '<text x="' + (x + cw / 2) + '" y="' + (y + ch / 2 + 5) + '" text-anchor="middle" font-size="13" font-weight="' + (sig ? 700 : 400) + '" style="fill:' + (t > .55 ? '#fff' : 'var(--fg)') + '">' + fr(v, 0) + (sig ? '' : '') + '</text>';
+      if (!sig) o += '<line x1="' + (x + 6) + '" x2="' + (x + cw - 6) + '" y1="' + (y + ch - 6) + '" y2="' + (y + ch - 6) + '" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>';
+    }
+    pdV.forEach((v, i) => o += '<text class="mut" x="' + (ml + i * cw + cw / 2) + '" y="' + (mt + ch * dV.length + 16) + '" font-size="12" text-anchor="middle">' + Math.round(100 * v) + ' %</text>');
+    dV.forEach((v, j) => o += '<text class="mut" x="' + (ml - 8) + '" y="' + (mt + (dV.length - 1 - j) * ch + ch / 2 + 4) + '" font-size="12" text-anchor="end">' + fr(v, 2).replace(/,00$/, '') + ' j</text>');
+    o += '<text class="mut" x="' + (ml + (W - ml - 14) / 2) + '" y="' + (H - 6) + '" font-size="12" text-anchor="middle">Probabilité de diagnostic correct avec SHAP (sans SHAP : ' + Math.round(100 * p0.pd.S2) + ' %)</text>';
+    $('heat').innerHTML = svg(W, H, o) + '<div class="legend"><span>Ordonnée : durée modale du diagnostic avec SHAP (sans SHAP : ' + fr(p0.mode.diagS2, 1).replace(/,0$/, '') + ' j)</span><span>Gras = significatif · trait pointillé = sous le seuil ou incertain</span></div>';
+
+    // balayage
+    const k = $('sw-var').value, cfg = SW[k]; $('sw-note').textContent = cfg.note;
+    const res = PU.balayage(p0, PU.tirages(500, 2026), k, cfg.vals);
+    const W2 = 780, H2 = 300, ml2 = 44, mr2 = 14, mt2 = 12, mb2 = 40, xs = cfg.vals, xmin = xs[0], xmax = xs[xs.length - 1];
+    const cx = v => ml2 + (xmax === xmin ? .5 : (v - xmin) / (xmax - xmin)) * (W2 - ml2 - mr2), cy = v => mt2 + (1 - v) * (H2 - mt2 - mb2);
+    let c = ''; for (const q of [0, .25, .5, .75, 1]) c += '<line x1="' + ml2 + '" x2="' + (W2 - mr2) + '" y1="' + cy(q) + '" y2="' + cy(q) + '" stroke="var(--line)"/><text class="mut" x="' + (ml2 - 6) + '" y="' + (cy(q) + 4) + '" font-size="11" text-anchor="end">' + (100 * q) + ' %</text>';
+    const dash = { S1: '', S2: '8 5', S3: '2 5' };
+    for (const s of PU.SS) {
+      c += '<polyline fill="none" stroke="' + COUL[s] + '" stroke-width="2.4" stroke-dasharray="' + dash[s] + '" points="' + res.map(r => cx(r.v) + ',' + cy(r[s])).join(' ') + '"/>';
+      for (const r of res) c += '<circle cx="' + cx(r.v) + '" cy="' + cy(r[s]) + '" r="3.5" style="fill:' + COUL[s] + '"/>';
+    }
+    const pctAx = (k === 'pdS3' || k === 'pdS2');
+    c += '<line x1="' + ml2 + '" x2="' + (W2 - mr2) + '" y1="' + (H2 - mb2) + '" y2="' + (H2 - mb2) + '" stroke="var(--line)"/>';
+    for (const r of res) c += '<text class="mut" x="' + cx(r.v) + '" y="' + (H2 - mb2 + 16) + '" font-size="11" text-anchor="middle">' + (pctAx ? Math.round(100 * r.v) + ' %' : fr(r.v, 2).replace(/,00$/, '')) + '</text>';
+    c += '<text class="mut" x="' + ((ml2 + W2 - mr2) / 2) + '" y="' + (H2 - 4) + '" font-size="12" text-anchor="middle">' + cfg.lab + '</text>';
+    $('sweep').innerHTML = svg(W2, H2, c);
+    $('sw-leg').innerHTML = PU.SS.map(s => '<span><i class="sw" style="background:' + COUL[s] + '"></i>' + NOM[s] + ' · résilience moyenne</span>').join('');
+  }
+
+  /* ---------------- onglets, routage, rendu ---------------- */
+  const IDS = { 'deterministe': 't-det', 'monte-carlo': 't-mc', 'sensibilite': 't-sens', 'assistant': 't-bot' };
+  function montrer(nom) {
+    if (!IDS[nom]) nom = 'deterministe'; onglet = nom;
+    for (const k in IDS) { $('v-' + k).hidden = k !== nom; $(IDS[k]).setAttribute('aria-selected', k === nom ? 'true' : 'false'); }
+    rendre();
+  }
+  document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { try { history.replaceState(null, '', '#' + b.dataset.tab); } catch (e) { } montrer(b.dataset.tab); }));
+  window.addEventListener('hashchange', () => montrer(location.hash.slice(1)));
+  function rendre() { if (onglet === 'deterministe') renderDet(); else if (onglet === 'monte-carlo') renderMC(); else if (onglet === 'sensibilite') renderSens(); else botOuvert(); }
+
+  /* ---------------- assistant explicatif ---------------- */
+  const CONSIGNES = "Tu es l'assistant du simulateur PU008, un outil pédagogique pour un projet d'expertise sur la résilience industrielle (étudiant ingénieur). " +
+    "Réponds en français, clairement et brièvement (8 lignes au plus, sauf demande de détail), avec des chiffres tirés du CONTEXTE. " +
+    "Toutes les valeurs sont hypothétiques : n'invente aucune donnée réelle et ne présente jamais un résultat comme mesuré. " +
+    "Explique le mécanisme (diagnostic, marge logistique, délai de livraison, erreurs de diagnostic) plutôt que de répéter des chiffres. " +
+    "Si une question appelle un test, propose un changement de paramètre précis. Si l'utilisateur demande de tester un scénario, utilise l'outil appliquer_parametres avec lancer=true, puis commente le nouveau résultat en le comparant à l'ancien. " +
+    "Si la question sort du simulateur, dis-le en une phrase.\n\n" +
+    "MODÈLE : pompe PU008 (états Normale, Dégradée, En panne, Attente PR, Réparation) et pièce de rechange PR (Indisponible, En commande, Disponible). " +
+    "S1 classique : le diagnostic démarre après la panne. S2 : alerte prédictive, puis diagnostic sans SHAP (long). S3 : alerte puis diagnostic avec SHAP (plus rapide et plus exact). " +
+    "Formules : A = délai entre l'alerte et la panne (0 pour S1) ; marge M = A − D − L ; T_récup = max(0, D + L − A) + T_r (L = 0 si la bonne PR est en stock) ; R = 1 − min(T_récup, H)/H ; production perdue = q_nom × 24 × min(T_récup, H). " +
+    "Diagnostic erroné : une mauvaise PR est commandée, l'erreur n'est découverte qu'à sa réception pompe en panne, puis re-diagnostic classique et nouvelle commande, d'où un arrêt bien plus long. " +
+    "Monte-Carlo : durées triangulaires (min, mode, max), mêmes tirages pour les trois stratégies, IC95 = ± 1,96·s/√N. Sensibilité : ΔR = R(S3) − R(S2) ; « significatif » = ΔR au moins égal au seuil avec IC95 strictement positif.";
+
+  const f1 = x => fr(x, 1), f2 = x => fr(x, 2).replace(/,00$/, '');
+  function contexte() {
+    const p = PU.lois(appli), A = appli.tPanne - appli.tAlerte;
+    const N = parseInt($('mc-n').value, 10), seed = parseInt($('mc-seed').value, 10) || 1;
+    const det = {}, err = {}; PU.SS.forEach(s => { det[s] = PU.simuler(p, s, {}, false); err[s] = PU.simuler(p, s, { uA: 2 }, false); });
+    const mc = PU.monteCarlo(p, PU.tirages(N, seed)), S = {}; PU.SS.forEach(s => { S[s] = { R: PU.stat(mc[s].R), T: PU.stat(mc[s].T).m, Q: PU.stat(mc[s].Q).m, ok: PU.stat(mc[s].ok).m, dispo: PU.stat(mc[s].dispo).m }; });
+    const g32 = PU.gain(mc.S3.R, mc.S2.R), g21 = PU.gain(mc.S2.R, mc.S1.R);
+    const L = p.L;
+    let o = 'CONTEXTE (paramètres appliqués au dernier lancement)\n' +
+      '- Alerte J' + f2(appli.tAlerte) + ', panne J' + f2(appli.tPanne) + ' (A = ' + f2(A) + ' j), horizon H = ' + appli.H + ' j, stock initial = ' + appli.S0 + ', q_nom = 100 t/h\n' +
+      '- Durées (min/mode/max, jours) : diagnostic classique ' + L.diagC.map(f2).join('/') + ' ; S2 ' + L.diagS2.map(f2).join('/') + ' ; S3 ' + L.diagS3.map(f2).join('/') + ' ; livraison ' + L.liv.map(f2).join('/') + ' ; réparation ' + L.rep.map(f2).join('/') + ' ; dispersion ' + appli.disp + '×\n' +
+      '- Probabilité de diagnostic correct : S1 ' + Math.round(100 * appli.pd.S1) + ' %, S2 ' + Math.round(100 * appli.pd.S2) + ' %, S3 ' + Math.round(100 * appli.pd.S3) + ' %\n\n' +
+      'SCÉNARIO DÉTERMINISTE (durées = mode, diagnostic correct)\n';
+    PU.SS.forEach(s => { const r = det[s]; o += '- ' + s + ' : T_récup ' + f2(r.T) + ' j, R ' + pct(r.R) + ', perdu ' + fr(r.Q, 0) + ' t, marge M ' + (r.M == null ? '—' : f2(r.M) + ' j') + ', attente avant réparation ' + f2(r.attente) + ' j, bonne PR dispo à la panne : ' + (r.prDispo ? 'oui' : 'non') + '\n'; });
+    o += 'MÊME SCÉNARIO AVEC DIAGNOSTIC ERRONÉ : ' + PU.SS.map(s => s + ' T_récup ' + f2(err[s].T) + ' j, R ' + pct(err[s].R)).join(' ; ') + '\n\n';
+    o += 'MONTE-CARLO (N = ' + N + ', graine ' + seed + ')\n';
+    PU.SS.forEach(s => { o += '- ' + s + ' : R ' + pct(S[s].R.m) + ' ± ' + f2(100 * S[s].R.h) + ' pts, écart-type ' + f1(100 * S[s].R.sd) + ' pts, T_récup moyen ' + f1(S[s].T) + ' j, diagnostics corrects ' + pct(S[s].ok, 0) + ', bonne PR dispo à la panne ' + pct(S[s].dispo, 0) + '\n'; });
+    o += '- Gain R(S3) − R(S2) = ' + f1(100 * g32.m) + ' pts (IC95 ' + f1(100 * (g32.m - g32.h)) + ' à ' + f1(100 * (g32.m + g32.h)) + '), meilleur dans ' + pct(g32.pos, 0) + ' des répétitions\n';
+    o += '- Gain R(S2) − R(S1) = ' + f1(100 * g21.m) + ' pts, S2 pire que S1 dans ' + pct(g21.neg, 0) + ' des répétitions\n';
+    return o;
+  }
+
+  /* --- réponses hors ligne (sans accès à Claude) --- */
+  function reponseLocale(q) {
+    const t = q.toLowerCase(), p = PU.lois(appli), A = appli.tPanne - appli.tAlerte;
+    const d = {}, e = {}; PU.SS.forEach(s => { d[s] = PU.simuler(p, s, {}, false); e[s] = PU.simuler(p, s, { uA: 2 }, false); });
+    const Lm = p.L.liv[1];
+    if (/erron|faux|mauvais|erreur/.test(t))
+      return "Un diagnostic erroné fait commander une mauvaise pièce. L'erreur n'apparaît que quand cette pièce arrive et que la pompe est en panne : il faut alors refaire un diagnostic (classique) puis recommander.\n- Avec vos paramètres, le temps de récupération passe de " + PU.SS.map(s => s + ' ' + f2(d[s].T) + ' j à ' + f2(e[s].T) + ' j').join(', ') + ".\n- C'est pourquoi une prédiction trop peu exacte (S2 à " + Math.round(100 * appli.pd.S2) + ' %) peut être pire que la maintenance classique dans certains tirages.';
+    if (/marge/.test(t))
+      return "La marge logistique est M = A − D − L : le temps d'avance (A) moins le temps de diagnostic (D) et de livraison (L).\n- S2 : " + f2(A) + ' − ' + f2(p.L.diagS2[1]) + ' − ' + f2(Lm) + ' = ' + f2(A - p.L.diagS2[1] - Lm) + ' j\n- S3 : ' + f2(A) + ' − ' + f2(p.L.diagS3[1]) + ' − ' + f2(Lm) + ' = ' + f2(A - p.L.diagS3[1] - Lm) + " j\nSi M ≥ 0, la pièce est là avant la panne et l'arrêt se limite à la réparation. Si M < 0, la pompe attend la pièce pendant |M| jours.";
+    if (/stock/.test(t)) {
+      const q = PU.copie(appli); q.S0 = 1; const p1 = PU.lois(q); const r1 = PU.SS.map(s => PU.simuler(p1, s, {}, false));
+      return "Avec une bonne PR en stock, le délai de livraison disparaît du calcul (L = 0). Dans le scénario déterministe, R passerait à " + PU.SS.map((s, i) => s + ' ' + pct(r1[i].R)).join(', ') + ". L'écart entre stratégies se réduit beaucoup : l'IA apporte moins quand la logistique est déjà couverte. Mettez le stock à 1 puis cliquez sur « Lancer la simulation » pour le voir.";
+    }
+    if (/pourquoi.*s3|s3.*(meilleur|mieux)|shap|explicab/.test(t))
+      return "S3 gagne sur deux points :\n- Rapidité : le diagnostic avec SHAP dure " + f2(p.L.diagS3[1]) + ' j contre ' + f2(p.L.diagS2[1]) + " j sans SHAP, donc la pièce est commandée plus tôt.\n- Exactitude : " + Math.round(100 * appli.pd.S3) + ' % de diagnostics corrects contre ' + Math.round(100 * appli.pd.S2) + " %, donc moins de mauvaises commandes.\nRésultat (scénario déterministe) : récupération " + f2(d.S3.T) + ' j contre ' + f2(d.S2.T) + ' j pour S2 et ' + f2(d.S1.T) + ' j pour S1.';
+    if (/rattrap|que changer|améliorer|ameliorer|conseil|comment/.test(t)) {
+      const seuil = A - Lm;
+      return "Pour que S2 rattrape S3, il faut surtout raccourcir son diagnostic : la pièce arrive avant la panne si D + L ≤ A, soit D ≤ " + f2(seuil) + ' j avec vos valeurs (A = ' + f2(A) + ' j, L = ' + f2(Lm) + " j). Ensuite, relevez la probabilité de diagnostic correct de S2. Autre levier : augmenter l'anticipation A (alerte plus précoce) ou avoir la pièce en stock.";
+    }
+    if (/monte|confiance|\bic\b|répétition|repetition|précision|precision|graine/.test(t))
+      return "Le Monte-Carlo tire des durées aléatoires (lois triangulaires) et des erreurs de diagnostic, puis répète la simulation N fois avec les mêmes tirages pour S1, S2 et S3. L'intervalle de confiance à 95 % est ± 1,96·s/√N : pour réduire l'incertitude de moitié, il faut quatre fois plus de répétitions. Regardez l'onglet Monte-Carlo : changez N (30, 100, 1 000, 5 000) et observez l'intervalle se resserrer.";
+    if (/sensib|significatif|seuil|carte/.test(t))
+      return "La carte de chaleur de l'onglet Sensibilité montre le gain ΔR = R(S3) − R(S2) selon la probabilité de diagnostic correct (horizontal) et la durée du diagnostic avec SHAP (vertical). Une case en gras dépasse le seuil avec un intervalle de confiance à 95 % strictement positif. Lecture type : raccourcir le diagnostic compte plus que gagner en exactitude.";
+    if (/résilience|resilience|formule|calcul|\br\b/.test(t))
+      return "Résilience R = 1 − min(T_récup, H) / H, avec T_récup = max(0, D + L − A) + T_r.\nExemple S3 : max(0, " + f2(p.L.diagS3[1]) + ' + ' + f2(Lm) + ' − ' + f2(A) + ') + ' + f2(p.L.rep[1]) + ' = ' + f2(d.S3.T) + ' j, donc R = 1 − ' + f2(Math.min(d.S3.T, appli.H)) + '/' + appli.H + ' = ' + pct(d.S3.R) + '. Une résilience de 100 % signifie aucun temps de production perdu sur l\'horizon.';
+    return "Je peux expliquer (sans connexion à Claude) :\n- pourquoi S3 est meilleur que S2\n- l'effet d'un diagnostic erroné\n- la marge logistique et la formule de résilience\n- l'effet du stock initial\n- ce que signifient le Monte-Carlo et la carte de sensibilité\nReformulez avec un de ces thèmes.";
+  }
+
+  /* --- interface de discussion --- */
+  const CHIPS = ['Pourquoi S3 est-il meilleur que S2 ?', 'Que se passe-t-il si le diagnostic est erroné ?', 'Explique la marge logistique', 'Interprète mes résultats Monte-Carlo', 'Que changer pour que S2 rattrape S3 ?', 'Et si le stock initial vaut 1 ?'];
+  let tours = [], sampleFn = null, sampleEtat = 'attente', ctl = null, occupe = false, outils = false, botInit = false;
+  const sampleP = (typeof claude !== 'undefined' && claude && claude.use) ? claude.use('sample').catch(() => null) : Promise.resolve(null);
+  sampleP.then(async fn => {
+    sampleFn = fn; sampleEtat = fn ? 'ia' : 'local';
+    if (fn && fn.limits) { try { const l = await fn.limits(); outils = !!(l && l.tools); } catch (e) { outils = false; } }
+    majStatutBot();
+  });
+  function majStatutBot() {
+    const s = $('bot-statut');
+    if (sampleEtat === 'ia') s.innerHTML = '<i class="dot" style="background:var(--s3)"></i><span>Assistant IA (Claude) actif' + (outils ? ', peut lancer des tests' : '') + '</span>';
+    else if (sampleEtat === 'local') s.innerHTML = '<i class="dot" style="background:var(--diag)"></i><span>Mode hors ligne : réponses prédéfinies calculées avec vos paramètres</span>';
+    else s.innerHTML = '<i class="dot" style="background:var(--muted)"></i><span>Connexion à l\'assistant…</span>';
+  }
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  function mdLite(s) {
+    const lignes = esc(s).split('\n'); let h = '', liste = false;
+    for (const l of lignes) {
+      const m = l.match(/^\s*[-*•]\s+(.*)$/), g = x => x.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      if (m) { if (!liste) { h += '<ul>'; liste = true; } h += '<li>' + g(m[1]) + '</li>'; }
+      else { if (liste) { h += '</ul>'; liste = false; } if (l.trim()) h += '<p>' + g(l) + '</p>'; }
+    }
+    return h + (liste ? '</ul>' : '');
+  }
+  function ajouter(role, texte) {
+    const d = document.createElement('div'); d.className = 'msg ' + role;
+    if (role === 'bot') d.innerHTML = mdLite(texte); else d.textContent = texte;
+    $('chat').appendChild(d); $('chat').scrollTop = $('chat').scrollHeight; return d;
+  }
+  function botOuvert() {
+    majStatutBot();
+    if (!botInit) {
+      botInit = true;
+      ajouter('bot', "Bonjour. Je vois vos paramètres et vos derniers résultats. Posez une question, ou demandez un test : je peux changer les paramètres et lancer la simulation pour vous.");
+      $('chips').innerHTML = CHIPS.map((c, i) => '<button type="button" data-chip="' + i + '">' + esc(c) + '</button>').join('');
+      document.querySelectorAll('[data-chip]').forEach(b => b.addEventListener('click', () => envoyer(CHIPS[+b.dataset.chip])));
+    }
+  }
+  const ERR = { rate_limited: "Trop de demandes ou limite d'usage atteinte : réessayez dans un moment.", session_expired: 'Votre session a expiré : reconnectez-vous à Claude.', refused: "Claude a refusé cette demande : reformulez-la.", empty_completion: "Pas de réponse : reformulez la question.", prompt_too_large: 'La conversation est trop longue : rechargez la page.', upstream_error: "Connexion interrompue : cliquez sur Envoyer pour réessayer." };
+
+  const OUTIL = {
+    name: 'appliquer_parametres',
+    description: "Modifie des paramètres du simulateur puis, si lancer=true, lance la simulation et renvoie la résilience déterministe et la résilience moyenne Monte-Carlo de S1, S2, S3. À utiliser seulement pour tester un scénario demandé par l'utilisateur. Durées en jours, probabilités pdS1..pdS3 en pourcentage (0 à 100), S0 vaut 0 ou 1.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tAlerte: { type: 'number', description: "jour de l'alerte prédictive (0 à 14)" }, tPanne: { type: 'number', description: 'jour de la panne (5 à 30)' }, H: { type: 'number', description: 'horizon en jours (10 à 60)' },
+        S0: { type: 'number', description: 'stock initial de la bonne PR, 0 ou 1' }, diagC: { type: 'number', description: 'durée modale du diagnostic classique' }, diagS2: { type: 'number', description: 'durée modale du diagnostic sans SHAP' },
+        diagS3: { type: 'number', description: 'durée modale du diagnostic avec SHAP' }, liv: { type: 'number', description: 'délai de livraison modal' }, rep: { type: 'number', description: 'durée modale de réparation' },
+        disp: { type: 'number', description: 'dispersion des durées, 0 à 2' }, pdS1: { type: 'number' }, pdS2: { type: 'number' }, pdS3: { type: 'number' }, lancer: { type: 'boolean', description: 'lancer la simulation après modification' }
+      }
+    },
+    execute(inp) {
+      const faits = {};
+      for (const c of CTRL) { const v = Number(inp[c.id]); if (inp[c.id] != null && isFinite(v)) { const w = clampC(c, v); c.set(w); faits[c.id] = w; } }
+      syncControls(); majEtat();
+      if (inp.lancer === false) return { modifies: faits, note: 'paramètres modifiés, simulation non lancée' };
+      lancer();
+      const p = PU.lois(appli), r = PU.SS.map(s => PU.simuler(p, s, {}, false)), mc = PU.monteCarlo(p, PU.tirages(1000, 2026));
+      return { modifies: faits, deterministe: PU.SS.map((s, i) => ({ s, T_recup_j: +r[i].T.toFixed(2), R_pct: +(100 * r[i].R).toFixed(1) })), monte_carlo_R_moyen_pct: PU.SS.map(s => ({ s, R: +(100 * PU.stat(mc[s].R).m).toFixed(1) })) };
+    }
+  };
+
+  async function envoyer(question) {
+    question = (question || '').trim(); if (!question || occupe) return;
+    occupe = true; $('bot-q').value = ''; $('bot-send').hidden = true; $('bot-stop').hidden = false;
+    ajouter('user', question); tours.push({ role: 'user', content: question });
+    const bulle = ajouter('bot', 'Réflexion…');
+    try {
+      if (sampleEtat === 'attente') { const fn = await sampleP; if (!fn) sampleEtat = 'local'; }
+      if (sampleFn && sampleEtat === 'ia') {
+        ctl = new AbortController();
+        const entree = [{ role: 'user', content: CONSIGNES + '\n\n' + contexte() }, ...tours.slice(-12)];
+        const opt = { signal: ctl.signal, modelTier: 'quick', onText: ({ text }) => { bulle.innerHTML = mdLite(text); $('chat').scrollTop = $('chat').scrollHeight; } };
+        if (outils) opt.tools = [OUTIL]; else opt.cache = false;
+        const r = await sampleFn(entree, opt);
+        tours.push({ role: 'assistant', content: r.text });
+        if (r.truncated) bulle.insertAdjacentHTML('beforeend', '<p class="muted">Réponse coupée : demandez-moi de continuer.</p>');
+      } else {
+        const rep = reponseLocale(question); bulle.innerHTML = mdLite(rep); tours.push({ role: 'assistant', content: rep });
+      }
+    } catch (e) {
+      const code = e && e.code;
+      if (code === 'cancelled') { if (!e.text) bulle.remove(); else bulle.innerHTML = mdLite(e.text); tours.pop(); }
+      else if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'tools_unavailable'].indexOf(code) >= 0) {
+        sampleEtat = 'local'; majStatutBot(); const rep = reponseLocale(question); bulle.innerHTML = mdLite(rep); tours.push({ role: 'assistant', content: rep });
+        ajouter('sys', "L'assistant IA n'est pas disponible ici : je réponds en mode hors ligne.");
+      } else { bulle.innerHTML = e && e.text ? mdLite(e.text) + '<p class="muted">Réponse interrompue.</p>' : '<p>' + esc(ERR[code] || ERR.upstream_error) + '</p>'; tours.pop(); }
+    } finally { occupe = false; ctl = null; $('bot-send').hidden = false; $('bot-stop').hidden = true; $('chat').scrollTop = $('chat').scrollHeight; }
+  }
+  $('bot-form').addEventListener('submit', ev => { ev.preventDefault(); envoyer($('bot-q').value); });
+  $('bot-q').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); envoyer($('bot-q').value); } });
+  $('bot-stop').addEventListener('click', () => { if (ctl) ctl.abort(); });
+
+  buildControls();
+  majEtat();
+  montrer(location.hash.slice(1));
+})();
+</script>
+</body>
+</html>
